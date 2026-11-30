@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GRIO - Master System Architecture & Anti-Slop Core</title>
+  <style>
+    :root {
+      --canvas: #121212;
+      --surface: #1C1C1C;
+      --elevated: #242424;
+      --border-subtle: #303031;
+      --border-hover: #454546;
+      --text-primary: #F5F5F7;
+      --text-secondary: #86868B;
+      --text-tertiary: #515154;
+      --accent-blue: #1D8CD8;
+      --accent-blue-hover: #1877B8;
+      --accent-green: #30D158;
+      --accent-orange: #FF9F0A;
+      --accent-purple: #BF5AF2;
+      --accent-red: #FF453A;
+      --radius-card: 14px;
+      --radius-button: 10px;
+      --radius-chip: 6px;
+      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    [data-theme="light"] {
+      --canvas: #F5F5F7;
+      --surface: #FFFFFF;
+      --elevated: #E5E5EA;
+      --border-subtle: #D1D1D6;
+      --border-hover: #AEAEB2;
+      --text-primary: #1C1C1E;
+      --text-secondary: #636366;
+      --text-tertiary: #8E8E93;
+      --accent-blue: #007AFF;
+      --accent-blue-hover: #0062CC;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--canvas);
+      color: var(--text-primary);
+      font-family: var(--font-family);
+      line-height: 1.5;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* TOP TOOLBAR */
+    header.toolbar {
+      height: 60px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 100;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-button);
+      background: var(--accent-blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #FFF;
+      box-shadow: 0 2px 8px rgba(29, 140, 216, 0.4);
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: var(--elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .search-box {
+      background: var(--elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-button);
+      padding: 6px 12px;
+      font-size: 12px;
+      color: var(--text-primary);
+      outline: none;
+      width: 220px;
+      transition: all 0.15s ease;
+    }
+
+    .search-box:focus {
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 2px rgba(29, 140, 216, 0.2);
+    }
+
+    .btn {
+      background: var(--elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      padding: 6px 14px;
+      border-radius: var(--radius-button);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+      text-decoration: none;
+    }
+
+    .btn:hover {
+      background: var(--border-hover);
+      border-color: var(--border-hover);
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-accent {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #FFF;
+    }
+
+    .btn-accent:hover {
+      background: var(--accent-blue-hover);
+    }
+
+    /* MAIN WORKSPACE */
+    .viewport {
+      flex: 1;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #canvas-container {
+      flex: 1;
+      overflow: auto;
+      padding: 40px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      cursor: grab;
+      position: relative;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* TIERS & GRID ARCHITECTURE */
+    .system-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 36px;
+      max-width: 1300px;
+      width: 100%;
+      margin: 0 auto;
+      padding-bottom: 80px;
+    }
+
+    .tier-cluster {
+      background: rgba(28, 28, 28, 0.6);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-card);
+      padding: 24px;
+      position: relative;
+      transition: border-color 0.2s ease;
+    }
+
+    [data-theme="light"] .tier-cluster {
+      background: rgba(255, 255, 255, 0.85);
+    }
+
+    .tier-cluster:hover {
+      border-color: var(--border-hover);
+    }
+
+    .tier-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 12px;
+    }
+
+    .tier-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tier-meta {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      font-family: var(--font-mono);
+    }
+
+    .cards-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+
+    .cards-row-14 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+
+    /* NODE CARD */
+    .node-card {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-button);
+      padding: 16px;
+      cursor: pointer;
+      transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .node-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent-blue);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .node-card.active-trace {
+      border-color: var(--accent-green) !important;
+      box-shadow: 0 0 0 2px rgba(48, 209, 88, 0.3) !important;
+      background: rgba(48, 209, 88, 0.05);
+    }
+
+    .node-card.selected {
+      border-color: var(--accent-blue) !important;
+      box-shadow: 0 0 0 2px rgba(29, 140, 216, 0.4) !important;
+    }
+
+    .node-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .node-icon {
+      font-size: 16px;
+    }
+
+    .node-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: var(--radius-chip);
+      background: var(--elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .node-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .node-desc {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .node-file {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--text-tertiary);
+      margin-top: 4px;
+      word-break: break-all;
+    }
+
+    /* CONNECTOR ARROWS */
+    .flow-indicator {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-blue);
+      font-weight: 800;
+      font-size: 20px;
+      margin: -10px auto;
+      user-select: none;
+      height: 24px;
+    }
+
+    /* PLATFORM CHIP MINI-CARDS */
+    .platform-mini {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-chip);
+      padding: 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.15s ease;
+    }
+
+    .platform-mini:hover {
+      border-color: var(--accent-blue);
+      transform: translateY(-2px);
+    }
+
+    .platform-mini-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .platform-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .platform-mini-format {
+      font-size: 10px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    /* SIDE INSPECTION DRAWER */
+    aside.drawer {
+      width: 440px;
+      background: var(--surface);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 200;
+      box-shadow: -10px 0 30px rgba(0, 0, 0, 0.5);
+    }
+
+    aside.drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+    }
+
+    .drawer-content {
+      padding: 24px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .drawer-section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .drawer-card {
+      background: var(--elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-button);
+      padding: 14px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .code-block {
+      background: #0D0D0D;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-button);
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #A0FFA0;
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+
+    [data-theme="light"] .code-block {
+      background: #F0F0F2;
+      color: #116611;
+    }
+
+    /* FOOTER STATUS BAR */
+    footer.statusbar {
+      height: 36px;
+      background: var(--surface);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      flex-shrink: 0;
+    }
+
+    .status-left, .status-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .status-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--accent-green);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 0.4; }
+      50% { opacity: 1; }
+      100% { opacity: 0.4; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP APP TOOLBAR -->
+  <header class="toolbar">
+    <div class="brand">
+      <div class="brand-badge">G</div>
+      <div class="brand-title">
+        <span>GRIO Architecture Map</span>
+        <span class="tag">Archify IR v3.1</span>
+        <span class="tag" style="color: var(--accent-green); border-color: rgba(48,209,88,0.3)">14 Networks Active</span>
+      </div>
+    </div>
+
+    <div class="toolbar-actions">
+      <input type="text" id="node-search" class="search-box" placeholder="Search components, routes, files...">
+      <button class="btn" id="btn-trace-gen" title="Trace end-to-end multi-platform generation flow">⚡ Trace Generation Flow</button>
+      <button class="btn" id="btn-trace-refine" title="Trace single-card AI refinement flow">🛡️ Trace De-Slop Flow</button>
+      <button class="btn" id="btn-reset-trace">Reset Path</button>
+      <button class="btn" id="btn-theme-toggle">🌓 Toggle Theme</button>
+      <a href="grio-request-lifecycle.html" class="btn btn-accent">Sequence Diagram →</a>
+    </div>
+  </header>
+
+  <!-- VIEWPORT & GRAPH CANVAS -->
+  <main class="viewport">
+    <div id="canvas-container">
+      <div class="system-grid">
+
+        <!-- TIER 1: FRONTEND WORKSPACE -->
+        <section class="tier-cluster" id="tier-frontend">
+          <div class="tier-header">
+            <div class="tier-title">🖥️ Tier 1 - Next.js 14 Studio Frontend Canvas</div>
+            <div class="tier-meta">React 18 · Tailwind CSS · Apple Dark Mode (#121212)</div>
+          </div>
+          <div class="cards-row">
+            <div class="node-card" data-id="studio-controls" data-trace="gen">
+              <div class="node-top">
+                <span class="node-icon">🎛️</span>
+                <span class="node-badge">Client Component</span>
+              </div>
+              <div class="node-title">StudioControls Panel (380px)</div>
+              <div class="node-desc">Fixed sidebar handling Topic inputs, Target Audience, 4 Tone Angles, and 14 channel chip toggles with brand colors.</div>
+              <div class="node-file">src/components/studio/StudioControls.tsx</div>
+            </div>
+
+            <div class="node-card" data-id="card-canvas" data-trace="gen,refine">
+              <div class="node-top">
+                <span class="node-icon">📊</span>
+                <span class="node-badge">SSE Consumer</span>
+              </div>
+              <div class="node-title">CardCanvas (Right Panel)</div>
+              <div class="node-desc">Progressive multi-column live feed consuming Server-Sent Events, Category filtering pills, and batch export actions.</div>
+              <div class="node-file">src/components/studio/CardCanvas.tsx</div>
+            </div>
+
+            <div class="node-card" data-id="campaign-card" data-trace="gen,refine">
+              <div class="node-top">
+                <span class="node-icon">🃏</span>
+                <span class="node-badge">5 Lifecycle States</span>
+              </div>
+              <div class="node-title">CampaignCard Component</div>
+              <div class="node-desc">In-line text auto-save, char counter, quick actions (Hook, Shorter, De-Slop), and 1-Click Copy with zero third-party toast bloat.</div>
+              <div class="node-file">src/components/studio/CampaignCard.tsx</div>
+            </div>
+
+            <div class="node-card" data-id="history-view">
+              <div class="node-top">
+                <span class="node-icon">🗂️</span>
+                <span class="node-badge">Archive & Drawer</span>
+              </div>
+              <div class="node-title">/history & Slide-Over Drawer</div>
+              <div class="node-desc">3-column campaign archive grid, keyword search, inline cascade deletion, and 480px slide-over inspection drawer.</div>
+              <div class="node-file">src/app/history/page.tsx</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="flow-indicator">↓ Server-Sent Events & REST API Payloads ↓</div>
+
+        <!-- TIER 2: NODE.JS API & BRIDGE -->
+        <section class="tier-cluster" id="tier-api">
+          <div class="tier-header">
+            <div class="tier-title">⚙️ Tier 2 - Node.js App Router API & stdio Bridge</div>
+            <div class="tier-meta">Node Runtime · Zod Validation · stdio child_process.spawn</div>
+          </div>
+          <div class="cards-row">
+            <div class="node-card" data-id="route-generate" data-trace="gen">
+              <div class="node-top">
+                <span class="node-icon">📡</span>
+                <span class="node-badge">POST / SSE Stream</span>
+              </div>
+              <div class="node-title">/api/campaigns/generate</div>
+              <div class="node-desc">Zod validation, campaign creation in PostgreSQL, SSE event streaming, and process bridge management.</div>
+              <div class="node-file">src/app/api/campaigns/generate/route.ts</div>
+            </div>
+
+            <div class="node-card" data-id="route-refine" data-trace="refine">
+              <div class="node-top">
+                <span class="node-icon">⚡</span>
+                <span class="node-badge">POST / Refine</span>
+              </div>
+              <div class="node-title">/api/cards/[id]/refine</div>
+              <div class="node-desc">Single-card refinement endpoint spawning agents/refine.py over stdio with a 15-second timeout and multi-tenant scoping.</div>
+              <div class="node-file">src/app/api/cards/[id]/refine/route.ts</div>
+            </div>
+
+            <div class="node-card" data-id="route-cards">
+              <div class="node-top">
+                <span class="node-icon">💾</span>
+                <span class="node-badge">PUT / Auto-Save</span>
+              </div>
+              <div class="node-title">/api/cards/[id]</div>
+              <div class="node-desc">In-line text persistence with automatic charCount recalculation and IDOR verification scoped to campaign.userId.</div>
+              <div class="node-file">src/app/api/cards/[id]/route.ts</div>
+            </div>
+
+            <div class="node-card" data-id="stdio-bridge" data-trace="gen">
+              <div class="node-top">
+                <span class="node-icon">🌉</span>
+                <span class="node-badge">NDJSON Bridge</span>
+              </div>
+              <div class="node-title">stdio Process Bridge</div>
+              <div class="node-desc">child_process.spawn with 60-second hard cap timeout, line-buffered NDJSON parser, and SIGTERM/SIGKILL termination.</div>
+              <div class="node-file">src/lib/bridge.ts</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="flow-indicator">↓ stdio stdin/stdout Line-Delimited JSON (NDJSON) ↓</div>
+
+        <!-- TIER 3: PYTHON AI RUNTIME -->
+        <section class="tier-cluster" id="tier-engine">
+          <div class="tier-header">
+            <div class="tier-title">🧠 Tier 3 - Standalone Python Agent Core</div>
+            <div class="tier-meta">Python 3.10+ · asyncio.Semaphore(6) · Pydantic v2</div>
+          </div>
+          <div class="cards-row">
+            <div class="node-card" data-id="py-orchestrator" data-trace="gen">
+              <div class="node-top">
+                <span class="node-icon">🎯</span>
+                <span class="node-badge">Concurreny Engine</span>
+              </div>
+              <div class="node-title">Master Orchestrator</div>
+              <div class="node-desc">asyncio.Semaphore(6) concurrency manager coordinating concurrent platform generators and streaming NDJSON.</div>
+              <div class="node-file">agents/orchestrator.py</div>
+            </div>
+
+            <div class="node-card" data-id="py-loader" data-trace="gen,refine">
+              <div class="node-top">
+                <span class="node-icon">📂</span>
+                <span class="node-badge">Dynamic Persona</span>
+              </div>
+              <div class="node-title">Persona & Skill Loader</div>
+              <div class="node-desc">Zero-memory-cache hot-reloader parsing agent rules from agentsGRIO/ and skills from SKILLS grio/.</div>
+              <div class="node-file">agents/core/loader.py</div>
+            </div>
+
+            <div class="node-card" data-id="py-refine" data-trace="refine">
+              <div class="node-top">
+                <span class="node-icon">✨</span>
+                <span class="node-badge">Single-Card CLI</span>
+              </div>
+              <div class="node-title">Refine Script CLI</div>
+              <div class="node-desc">Targeted adjustments (punchier_hook, shorter, casual, deslop) executing deterministic transforms and policy enforcement.</div>
+              <div class="node-file">agents/refine.py</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="flow-indicator">↓ 3-Pass Deterministic Verification Loop ↓</div>
+
+        <!-- TIER 4: 3-STAGE ANTI-SLOP SAFETY ENGINE -->
+        <section class="tier-cluster" id="tier-safety" style="border-color: rgba(255, 159, 10, 0.4)">
+          <div class="tier-header">
+            <div class="tier-title" style="color: var(--accent-orange)">🛡️ Tier 4 - 3-Stage Anti-Slop Safety Engine</div>
+            <div class="tier-meta">Zero AI Slop · Regex Stemmers · 45-point Rubric</div>
+          </div>
+          <div class="cards-row">
+            <div class="node-card" data-id="stage1-deslop" data-trace="gen,refine" style="border-left: 3px solid var(--accent-orange)">
+              <div class="node-top">
+                <span class="node-icon">🧹</span>
+                <span class="node-badge">Stage 1</span>
+              </div>
+              <div class="node-title">Stage 1: Lexical Deslop</div>
+              <div class="node-desc">SlopMonster stemmer scrubbing 25+ corporate buzzwords, normalizing smart quotes, and eliminating intro fluff.</div>
+              <div class="node-file">agents/core/deslop.py</div>
+            </div>
+
+            <div class="node-card" data-id="stage2-policy" data-trace="gen,refine" style="border-left: 3px solid var(--accent-orange)">
+              <div class="node-top">
+                <span class="node-icon">⚖️</span>
+                <span class="node-badge">Stage 2</span>
+              </div>
+              <div class="node-title">Stage 2: Policy Guardian</div>
+              <div class="node-desc">Platform rules: Reddit 90/10 no-body-links, X 280-char thread partitioning, Facebook paragraph scannability.</div>
+              <div class="node-file">agents/core/policy.py</div>
+            </div>
+
+            <div class="node-card" data-id="stage3-critic" data-trace="gen" style="border-left: 3px solid var(--accent-orange)">
+              <div class="node-top">
+                <span class="node-icon">🧐</span>
+                <span class="node-badge">Stage 3</span>
+              </div>
+              <div class="node-title">Stage 3: Cynical Critic</div>
+              <div class="node-desc">45-point eval.md rubric checking cynical founder voice, binary contrasts, with automatic 3-pass redraft loop.</div>
+              <div class="node-file">agents/core/critic.py</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="flow-indicator">↓ Platform-Native Multi-Format Generation ↓</div>
+
+        <!-- TIER 5: 14 PLATFORM PIPELINES -->
+        <section class="tier-cluster" id="tier-platforms">
+          <div class="tier-header">
+            <div class="tier-title">📡 Tier 5 - The 14 Platform Content Pipelines</div>
+            <div class="tier-meta">Central Registry: agents/platforms/__init__.py</div>
+          </div>
+          <div class="cards-row-14">
+            <div class="platform-mini" data-id="p-youtube" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #FF0000"></span>
+                <span>YouTube</span>
+              </div>
+              <div class="platform-mini-format">video_script (9-Beat)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-tiktok" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #00F2FE"></span>
+                <span>TikTok</span>
+              </div>
+              <div class="platform-mini-format">video_script (OST Hook)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-instagram" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #E1306C"></span>
+                <span>Instagram</span>
+              </div>
+              <div class="platform-mini-format">reel / 6-slide carousel</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-reddit" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #FF4500"></span>
+                <span>Reddit</span>
+              </div>
+              <div class="platform-mini-format">narrative (90/10 Rule)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-indiehackers" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #0E2439"></span>
+                <span>Indie Hackers</span>
+              </div>
+              <div class="platform-mini-format">growth_log (Receipts)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-hackernews" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #FF6600"></span>
+                <span>Hacker News</span>
+              </div>
+              <div class="platform-mini-format">show_hn (8-Stage Flow)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-linkedin" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #0A66C2"></span>
+                <span>LinkedIn</span>
+              </div>
+              <div class="platform-mini-format">insight (THBM Method)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-x" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #FFFFFF"></span>
+                <span>X (Twitter)</span>
+              </div>
+              <div class="platform-mini-format">thread (<= 280 Chars)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-threads" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #E0E0E0"></span>
+                <span>Threads</span>
+              </div>
+              <div class="platform-mini-format">conversation (Zero Tags)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-facebook" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #1877F2"></span>
+                <span>Facebook</span>
+              </div>
+              <div class="platform-mini-format">community_post (1-2 lines)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-medium" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #00AB6C"></span>
+                <span>Medium</span>
+              </div>
+              <div class="platform-mini-format">essay (1500+ Words)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-quora" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #B92B27"></span>
+                <span>Quora</span>
+              </div>
+              <div class="platform-mini-format">qa_answer (Direct + Case)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-producthunt" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #DA552F"></span>
+                <span>Product Hunt</span>
+              </div>
+              <div class="platform-mini-format">launch_directory (Maker)</div>
+            </div>
+
+            <div class="platform-mini" data-id="p-betalist" data-trace="gen">
+              <div class="platform-mini-header">
+                <span class="platform-dot" style="background: #86868B"></span>
+                <span>BetaList</span>
+              </div>
+              <div class="platform-mini-format">beta_pitch (Early Access)</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="flow-indicator">↓ Relational Persistence & Cascade Integrity ↓</div>
+
+        <!-- TIER 6: POSTGRESQL DATABASE VIA PRISMA -->
+        <section class="tier-cluster" id="tier-database" style="border-color: rgba(48, 209, 88, 0.4)">
+          <div class="tier-header">
+            <div class="tier-title" style="color: var(--accent-green)">🗄️ Tier 6 - PostgreSQL Relational Database (Prisma ORM)</div>
+            <div class="tier-meta">Prisma 5.15 · Cascade Deletion · Multitenant Scoping</div>
+          </div>
+          <div class="cards-row">
+            <div class="node-card" data-id="db-user">
+              <div class="node-top">
+                <span class="node-icon">👤</span>
+                <span class="node-badge">Table: User</span>
+              </div>
+              <div class="node-title">User & Auth Sessions</div>
+              <div class="node-desc">NextAuth session models with UUID primary keys and development tenant fallback (`dev-user-001`).</div>
+              <div class="node-file">prisma/schema.prisma:L14</div>
+            </div>
+
+            <div class="node-card" data-id="db-campaign" data-trace="gen">
+              <div class="node-top">
+                <span class="node-icon">📁</span>
+                <span class="node-badge">Table: Campaign</span>
+              </div>
+              <div class="node-title">Campaign Model</div>
+              <div class="node-desc">Multitenant container storing topic, targetAudience, angleStyle, status (GENERATING, COMPLETED, FAILED).</div>
+              <div class="node-file">prisma/schema.prisma:L74</div>
+            </div>
+
+            <div class="node-card" data-id="db-card" data-trace="gen,refine">
+              <div class="node-top">
+                <span class="node-icon">📄</span>
+                <span class="node-badge">Table: CampaignCard</span>
+              </div>
+              <div class="node-title">CampaignCard Model</div>
+              <div class="node-desc">Stores contentRaw (immutable), contentEdited (mutable), auditStatus, auditLogs, charCount with cascade delete.</div>
+              <div class="node-file">prisma/schema.prisma:L91</div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <!-- SIDE INSPECTION DRAWER -->
+    <aside class="drawer" id="side-drawer">
+      <div class="drawer-header">
+        <div>
+          <h2 id="drawer-title" style="font-size: 16px; font-weight: 700;">Component Details</h2>
+          <span id="drawer-subtitle" style="font-size: 11px; color: var(--text-secondary); font-family: var(--font-mono);">Source inspection</span>
+        </div>
+        <button class="btn" id="drawer-close">✕</button>
+      </div>
+
+      <div class="drawer-content">
+        <div>
+          <div class="drawer-section-title">Responsibilities</div>
+          <div class="drawer-card" id="drawer-desc">Click any component card in the diagram to inspect its role, boundaries, and implementation details.</div>
+        </div>
+
+        <div>
+          <div class="drawer-section-title">Source File Location</div>
+          <div class="code-block" id="drawer-file">E:\GRIOSCRIPT\...</div>
+        </div>
+
+        <div>
+          <div class="drawer-section-title">Data Invariants & Constraints</div>
+          <div class="drawer-card" id="drawer-invariants">Select a node to view invariants.</div>
+        </div>
+
+        <div>
+          <div class="drawer-section-title">Downstream Connections</div>
+          <div class="drawer-card" id="drawer-downstream">Select a node to trace downstream flows.</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- FOOTER STATUS BAR -->
+  <footer class="statusbar">
+    <div class="status-left">
+      <span class="status-indicator">
+        <span class="status-dot"></span>
+        <span>GRIO Engine Online</span>
+      </span>
+      <span>•</span>
+      <span>14 Social Pipelines Registered</span>
+      <span>•</span>
+      <span>3-Stage Anti-Slop Core Active</span>
+    </div>
+
+    <div class="status-right">
+      <span>Next.js 14.2 · Python 3.10+ · PostgreSQL 16 · Prisma ORM</span>
+    </div>
+  </footer>
+
+  <script>
+    // NODE DETAILS METADATA REGISTRY
+    const NODE_DETAILS = {
+      'studio-controls': {
+        title: 'StudioControls Panel (380px)',
+        subtitle: 'src/components/studio/StudioControls.tsx',
+        file: 'E:\\GRIOSCRIPT\\src\\components\\studio\\StudioControls.tsx',
+        desc: 'Left fixed panel managing distribution parameters: Topic textarea (max 2000 chars), Audience target input, 4 angle selectors (Founder Story, Educational, Contrarian, Technical Deep-Dive), and 14 platform chips with individual brand color badges.',
+        invariants: 'Enforces minimum 1 selected platform; mobile tab switcher toggles view on <1024px screens; dispatches handleGenerate() via SSE.',
+        downstream: 'POST /api/campaigns/generate -> stdio Process Bridge -> Python Orchestrator'
+      },
+      'card-canvas': {
+        title: 'Progressive Live CardCanvas',
+        subtitle: 'src/components/studio/CardCanvas.tsx',
+        file: 'E:\\GRIOSCRIPT\\src\\components\\studio\\CardCanvas.tsx',
+        desc: 'Multi-column grid feed consuming Server-Sent Events. Progressively renders cards across 5 lifecycle states (skeleton, generating, ready, refining, error) with category filter pills (All, Video, Communities, Micro, Launch).',
+        invariants: 'Zero third-party toasts; tactile animated feedback; batch markdown compilation with formatted headers and code blocks.',
+        downstream: 'CampaignCard -> 1-Click Copy -> Export Menu'
+      },
+      'campaign-card': {
+        title: 'CampaignCard Component',
+        subtitle: 'src/components/studio/CampaignCard.tsx',
+        file: 'E:\\GRIOSCRIPT\\src\\components\\studio\\CampaignCard.tsx',
+        desc: 'Individual card renderer with in-place textarea auto-saving (debounced 1200ms + on-blur), live character counter with warning thresholds, and quick AI action buttons ([Punchier Hook], [Make Shorter], [De-Slop]).',
+        invariants: '1-Click copy triggers native #30D158 green checkmark with 2000ms reset; fallback to deterministic transforms if offline or cardId unassigned.',
+        downstream: 'PUT /api/cards/[id] (Auto-Save) & POST /api/cards/[id]/refine'
+      },
+      'history-view': {
+        title: '/history Archive & Slide-Over Drawer',
+        subtitle: 'src/app/history/page.tsx',
+        file: 'E:\\GRIOSCRIPT\\src\\app\\history\\page.tsx',
+        desc: '3-column responsive campaign history archive. Supports search filtering by topic keywords, platform brand badge rows, inline cascade delete confirmation, and a 480px slide-over inspection drawer with 1-click script copy.',
+        invariants: 'Primary CTA "Open in Studio Workspace" navigates to /?campaignId=... for active re-hydration; Escape key dismisses drawer; body scroll lock.',
+        downstream: 'GET /api/campaigns, DELETE /api/campaigns/[id], GET /api/campaigns/[id]'
+      },
+      'route-generate': {
+        title: 'POST /api/campaigns/generate (SSE Stream)',
+        subtitle: 'src/app/api/campaigns/generate/route.ts',
+        file: 'E:\\GRIOSCRIPT\\src\\app\\api\\campaigns\\generate\\route.ts',
+        desc: 'Validates inbound payload via Zod, resolves multi-tenant authenticated user, creates Campaign record in PostgreSQL, and streams progress over Server-Sent Events (event: init, card_ready, card_error, complete).',
+        invariants: 'Guards against timeout via 60-second execution cap; handles partial failures (status: PARTIALLY_FAILED) gracefully without crashing stream.',
+        downstream: 'src/lib/bridge.ts (runAgentOrchestrator) -> Python Subprocess'
+      },
+      'route-refine': {
+        title: 'POST /api/cards/[id]/refine (Single-Card Tweak)',
+        subtitle: 'src/app/api/cards/[id]/refine/route.ts',
+        file: 'E:\\GRIOSCRIPT\\src\\app\\api\\cards/[id]/refine/route.ts',
+        desc: 'Single-card AI refinement endpoint. Spawns python agents/refine.py over stdio with 15s timeout. Handles punchier_hook, shorter, casual, and deslop actions.',
+        invariants: 'Multi-tenant IDOR verification: where: { id: cardId, campaign: { userId: user.id } }. Updates contentEdited, auditStatus, auditLogs in Prisma.',
+        downstream: 'agents/refine.py over stdio -> PostgreSQL CampaignCard'
+      },
+      'route-cards': {
+        title: 'PUT /api/cards/[id] (In-Line Auto-Save)',
+        subtitle: 'src/app/api/cards/[id]/route.ts',
+        file: 'E:\\GRIOSCRIPT\\src\\app\\api\\cards/[id]/route.ts',
+        desc: 'Lightweight in-line text persistence endpoint. Validates body { contentEdited: string }, recalculates charCount = contentEdited.length, and updates CampaignCard in PostgreSQL.',
+        invariants: 'Strict multitenant verification against campaign.userId; returns HTTP 404 for foreign or non-existent cards.',
+        downstream: 'Prisma campaignCard.update()'
+      },
+      'stdio-bridge': {
+        title: 'stdio NDJSON Child Process Bridge',
+        subtitle: 'src/lib/bridge.ts',
+        file: 'E:\\GRIOSCRIPT\\src\\lib\\bridge.ts',
+        desc: 'Invokes Python orchestrator using child_process.spawn. Streams Line-Delimited JSON over standard streams with UTF-8 encoding. Enforces 60-second SIGTERM/SIGKILL termination.',
+        invariants: 'Buffers partial stdout chunks to prevent line truncation; captures stderr diagnostic logs; handles cross-platform Windows python path resolution.',
+        downstream: 'agents/orchestrator.py -> stdout line parser'
+      },
+      'py-orchestrator': {
+        title: 'Master Concurrency Orchestrator',
+        subtitle: 'agents/orchestrator.py',
+        file: 'E:\\GRIOSCRIPT\\agents\\orchestrator.py',
+        desc: 'Coordinates parallel platform content generation throttled by asyncio.Semaphore(6). Dispatches platform generators, gathers results, and streams NDJSON card payloads over stdout.',
+        invariants: 'Deterministic mock fallback when OPENAI_API_KEY is absent; passes every generated card through Stage 1 deslop and Stage 2 policy guardian.',
+        downstream: 'agents/core/deslop.py -> agents/core/policy.py -> stdout'
+      },
+      'py-loader': {
+        title: 'Zero-Memory-Cache Persona & Skill Loader',
+        subtitle: 'agents/core/loader.py',
+        file: 'E:\\GRIOSCRIPT\\agents\\core\\loader.py',
+        desc: 'Dynamic markdown parser loading system prompts from agentsGRIO/ and execution skills from SKILLS grio/. Hot-reloads on every run without memory caching.',
+        invariants: 'Defensive path traversal resolution; extracts system instructions, tone boundaries, and platform rules dynamically.',
+        downstream: 'BasePlatformAgent -> System Prompt Template'
+      },
+      'py-refine': {
+        title: 'Single-Card Refine Script CLI',
+        subtitle: 'agents/refine.py',
+        file: 'E:\\GRIOSCRIPT\\agents\\refine.py',
+        desc: 'Targeted CLI entrypoint spawned by Next.js for single-card tweaks. Executes targeted instructions (punchier_hook, shorter, casual, deslop) with full lexical scrubbing.',
+        invariants: 'Deterministic offline fallback for each action; passes output through scrub_text() and enforce_policy().',
+        downstream: 'stdout RefineOutput JSON -> Next.js route parser'
+      },
+      'stage1-deslop': {
+        title: 'Stage 1: Lexical Deslop (SlopMonster)',
+        subtitle: 'agents/core/deslop.py',
+        file: 'E:\\GRIOSCRIPT\\agents\\core\\deslop.py',
+        desc: 'Deterministic regex engine purging 25+ corporate buzzwords ("delve into", "game-changer", "tapestry of"), stripping promotional preambles ("Here is a post...", "Sure!"), and normalizing smart quotes/dashes.',
+        invariants: 'Zero external LLM latency; replaces banned clichés with natural founder vocabulary; returns list of scrub modifications.',
+        downstream: 'agents/core/policy.py (Stage 2 Policy Guardian)'
+      },
+      'stage2-policy': {
+        title: 'Stage 2: Platform Policy Guardian',
+        subtitle: 'agents/core/policy.py',
+        file: 'E:\\GRIOSCRIPT\\agents\\core\\policy.py',
+        desc: 'Enforces platform-specific structural constraints: Reddit 90/10 no-body-links rule, X <= 280 character thread partitioning, Facebook mobile 1-2 sentence paragraph scannability.',
+        invariants: 'Thread counter detection ("1/N") prevents duplicate prefixing; automatically extracts body URLs into comment reminders.',
+        downstream: 'agents/core/critic.py (Stage 3 Cynical Critic)'
+      },
+      'stage3-critic': {
+        title: 'Stage 3: Cynical Quality Critic',
+        subtitle: 'agents/core/critic.py',
+        file: 'E:\\GRIOSCRIPT\\agents\\core\\critic.py',
+        desc: '45-point eval.md rubric evaluator. Checks for authentic cynical founder tone, binary contrasts ("X failed, Y worked"), colon reveals, and eliminates promotional hyperbole.',
+        invariants: 'Automatic 3-pass redraft loop; falls back to deterministic rule-based cleanser if critique fails repeatedly.',
+        downstream: 'Final NDJSON Card Output'
+      },
+      'db-user': {
+        title: 'User & Auth Sessions',
+        subtitle: 'prisma/schema.prisma:L14',
+        file: 'E:\\GRIOSCRIPT\\prisma\\schema.prisma',
+        desc: 'PostgreSQL User, Account, and Session models compatible with NextAuth. Provides multi-tenant scoping and relational root for all campaigns.',
+        invariants: 'Development tenant fallback: id: dev-user-001; email: dev@grio.local; automatic database upsert.',
+        downstream: 'Campaign.userId Foreign Key'
+      },
+      'db-campaign': {
+        title: 'Campaign Model',
+        subtitle: 'prisma/schema.prisma:L74',
+        file: 'E:\\GRIOSCRIPT\\prisma\\schema.prisma',
+        desc: 'Multi-tenant campaign container storing topic, targetAudience, angleStyle, status enum (GENERATING, COMPLETED, PARTIALLY_FAILED, FAILED).',
+        invariants: 'Cascade deletion: deleting campaign automatically deletes all associated CampaignCards in PostgreSQL.',
+        downstream: 'CampaignCard.campaignId'
+      },
+      'db-card': {
+        title: 'CampaignCard Model',
+        subtitle: 'prisma/schema.prisma:L91',
+        file: 'E:\\GRIOSCRIPT\\prisma\\schema.prisma',
+        desc: 'Stores individual platform content: platform, formatType, subOptions JSON, contentRaw (immutable), contentEdited (mutable user text), auditStatus, auditLogs, charCount.',
+        invariants: 'Compound unique index: @@unique([campaignId, platform]); indexed on campaignId.',
+        downstream: 'Studio Canvas & History Inspection Drawer'
+      }
+    };
+
+    // DOM ELEMENTS
+    const drawer = document.getElementById('side-drawer');
+    const drawerTitle = document.getElementById('drawer-title');
+    const drawerSubtitle = document.getElementById('drawer-subtitle');
+    const drawerFile = document.getElementById('drawer-file');
+    const drawerDesc = document.getElementById('drawer-desc');
+    const drawerInvariants = document.getElementById('drawer-invariants');
+    const drawerDownstream = document.getElementById('drawer-downstream');
+    const drawerClose = document.getElementById('drawer-close');
+    const searchInput = document.getElementById('node-search');
+    const btnThemeToggle = document.getElementById('btn-theme-toggle');
+    const btnTraceGen = document.getElementById('btn-trace-gen');
+    const btnTraceRefine = document.getElementById('btn-trace-refine');
+    const btnResetTrace = document.getElementById('btn-reset-trace');
+
+    // DRAWER OPEN / CLOSE
+    function openDrawer(nodeId) {
+      const details = NODE_DETAILS[nodeId];
+      if (!details) {
+        // Platform cards default info
+        drawerTitle.textContent = 'Platform Pipeline: ' + nodeId.replace('p-', '').toUpperCase();
+        drawerSubtitle.textContent = 'agents/platforms/' + nodeId.replace('p-', '') + '.py';
+        drawerFile.textContent = 'E:\\GRIOSCRIPT\\agents\\platforms\\' + nodeId.replace('p-', '') + '.py';
+        drawerDesc.textContent = 'Platform-native content generator. Implements format rules, character thresholds, and persona prompts matching channel mechanics.';
+        drawerInvariants.textContent = 'Registered in PLATFORM_REGISTRY; output passes through 3-stage safety engine before emission.';
+        drawerDownstream.textContent = 'Stage 1 deslop.py -> Stage 2 policy.py -> SSE Canvas';
+        drawer.classList.add('open');
+        return;
+      }
+
+      drawerTitle.textContent = details.title;
+      drawerSubtitle.textContent = details.subtitle;
+      drawerFile.textContent = details.file;
+      drawerDesc.textContent = details.desc;
+      drawerInvariants.textContent = details.invariants;
+      drawerDownstream.textContent = details.downstream;
+      drawer.classList.add('open');
+
+      // Highlight selected
+      document.querySelectorAll('.node-card, .platform-mini').forEach(el => el.classList.remove('selected'));
+      const activeEl = document.querySelector(`[data-id="${nodeId}"]`);
+      if (activeEl) activeEl.classList.add('selected');
+    }
+
+    drawerClose.addEventListener('click', () => {
+      drawer.classList.remove('open');
+      document.querySelectorAll('.node-card, .platform-mini').forEach(el => el.classList.remove('selected'));
+    });
+
+    // CLICK HANDLERS FOR NODES
+    document.querySelectorAll('.node-card, .platform-mini').forEach(card => {
+      card.addEventListener('click', () => {
+        const id = card.getAttribute('data-id');
+        openDrawer(id);
+      });
+    });
+
+    // SEARCH FILTER
+    searchInput.addEventListener('input', (e) => {
+      const q = e.target.value.toLowerCase().trim();
+      document.querySelectorAll('.node-card, .platform-mini').forEach(card => {
+        const text = card.textContent.toLowerCase();
+        if (!q || text.includes(q)) {
+          card.style.opacity = '1';
+          card.style.filter = 'none';
+        } else {
+          card.style.opacity = '0.2';
+          card.style.filter = 'grayscale(100%)';
+        }
+      });
+    });
+
+    // TRACE PATHS
+    btnTraceGen.addEventListener('click', () => {
+      document.querySelectorAll('.node-card, .platform-mini').forEach(card => {
+        const traces = card.getAttribute('data-trace') || '';
+        if (traces.includes('gen')) {
+          card.classList.add('active-trace');
+          card.style.opacity = '1';
+        } else {
+          card.classList.remove('active-trace');
+          card.style.opacity = '0.25';
+        }
+      });
+    });
+
+    btnTraceRefine.addEventListener('click', () => {
+      document.querySelectorAll('.node-card, .platform-mini').forEach(card => {
+        const traces = card.getAttribute('data-trace') || '';
+        if (traces.includes('refine')) {
+          card.classList.add('active-trace');
+          card.style.opacity = '1';
+        } else {
+          card.classList.remove('active-trace');
+          card.style.opacity = '0.25';
+        }
+      });
+    });
+
+    btnResetTrace.addEventListener('click', () => {
+      document.querySelectorAll('.node-card, .platform-mini').forEach(card => {
+        card.classList.remove('active-trace');
+        card.style.opacity = '1';
+        card.style.filter = 'none';
+      });
+      searchInput.value = '';
+    });
+
+    // THEME TOGGLE
+    btnThemeToggle.addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+    });
+  </script>
+</body>
+</html>

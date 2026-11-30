@@ -1,0 +1,15 @@
+GRIO_App/
+.next/
+.vercel/
+node_modules/
+docs/
+grioscriptnotes/
+ECC/
+agency-agents/
+__pycache__/
+*.pyc
+.env
+.env*.local
+scratch/
+build.gradle.kts
+grio-release.jks

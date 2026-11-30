@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GRIO - Request Lifecycle & Execution Sequence</title>
+  <style>
+    :root {
+      --canvas: #121212;
+      --surface: #1C1C1C;
+      --elevated: #242424;
+      --border-subtle: #303031;
+      --border-hover: #454546;
+      --text-primary: #F5F5F7;
+      --text-secondary: #86868B;
+      --text-tertiary: #515154;
+      --accent-blue: #1D8CD8;
+      --accent-blue-hover: #1877B8;
+      --accent-green: #30D158;
+      --accent-orange: #FF9F0A;
+      --accent-purple: #BF5AF2;
+      --accent-red: #FF453A;
+      --radius-card: 14px;
+      --radius-button: 10px;
+      --radius-chip: 6px;
+      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    [data-theme="light"] {
+      --canvas: #F5F5F7;
+      --surface: #FFFFFF;
+      --elevated: #E5E5EA;
+      --border-subtle: #D1D1D6;
+      --border-hover: #AEAEB2;
+      --text-primary: #1C1C1E;
+      --text-secondary: #636366;
+      --text-tertiary: #8E8E93;
+      --accent-blue: #007AFF;
+      --accent-blue-hover: #0062CC;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--canvas);
+      color: var(--text-primary);
+      font-family: var(--font-family);
+      line-height: 1.5;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* TOOLBAR */
+    header.toolbar {
+      height: 60px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 100;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-button);
+      background: var(--accent-orange);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #FFF;
+      box-shadow: 0 2px 8px rgba(255, 159, 10, 0.4);
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: var(--elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .scenario-select {
+      background: var(--elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-button);
+      padding: 6px 12px;
+      font-size: 12px;
+      color: var(--text-primary);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .btn {
+      background: var(--elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      padding: 6px 14px;
+      border-radius: var(--radius-button);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+      text-decoration: none;
+    }
+
+    .btn:hover {
+      background: var(--border-hover);
+      border-color: var(--border-hover);
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-accent {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #FFF;
+    }
+
+    .btn-accent:hover {
+      background: var(--accent-blue-hover);
+    }
+
+    /* MAIN VIEWPORT */
+    .viewport {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .sequence-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 30px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* LIFELINES HEADER */
+    .lifelines-bar {
+      display: flex;
+      justify-content: space-between;
+      max-width: 1000px;
+      width: 100%;
+      margin-bottom: 24px;
+      position: sticky;
+      top: 0;
+      background: var(--canvas);
+      padding: 10px 0;
+      z-index: 50;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .lifeline-pill {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-button);
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+
+    /* STEPS FEED */
+    .sequence-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 1000px;
+      width: 100%;
+      padding-bottom: 80px;
+    }
+
+    .seq-step {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-button);
+      padding: 16px 20px;
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      position: relative;
+    }
+
+    .seq-step:hover {
+      border-color: var(--accent-blue);
+      transform: translateX(4px);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.3);
+    }
+
+    .seq-step.active {
+      border-color: var(--accent-orange) !important;
+      background: rgba(255, 159, 10, 0.05);
+      box-shadow: 0 0 0 2px rgba(255, 159, 10, 0.3) !important;
+    }
+
+    .step-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--elevated);
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      flex-shrink: 0;
+    }
+
+    .seq-step.active .step-num {
+      background: var(--accent-orange);
+      color: #FFF;
+    }
+
+    .step-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .step-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .step-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .step-route {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--accent-blue);
+    }
+
+    .step-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    /* SIDE PAYLOAD INSPECTOR */
+    aside.inspector {
+      width: 440px;
+      background: var(--surface);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+      overflow-y: auto;
+      gap: 20px;
+      flex-shrink: 0;
+    }
+
+    .inspector-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .inspector-subtitle {
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    .inspector-card {
+      background: var(--elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-button);
+      padding: 14px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .code-box {
+      background: #0D0D0D;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-button);
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #A0FFA0;
+      white-space: pre-wrap;
+      overflow-x: auto;
+    }
+
+    [data-theme="light"] .code-box {
+      background: #F0F0F2;
+      color: #116611;
+    }
+
+    /* CONTROLS BAR */
+    .controls-bar {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(28, 28, 28, 0.9);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9999px;
+      padding: 8px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      z-index: 90;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="toolbar">
+    <div class="brand">
+      <div class="brand-badge">⚡</div>
+      <div class="brand-title">
+        <span>GRIO Request Lifecycle Trace</span>
+        <span class="tag">Sequence Viewer</span>
+      </div>
+    </div>
+
+    <div class="toolbar-actions">
+      <select id="scenario-selector" class="scenario-select">
+        <option value="generation">Flow 1: 14-Channel Multi-Platform Generation (SSE)</option>
+        <option value="refine">Flow 2: Fast Single-Card De-Slop Refinement</option>
+        <option value="history">Flow 3: History Drawer Inspection & Re-hydration</option>
+      </select>
+      <button class="btn" id="btn-theme">🌓 Theme</button>
+      <a href="grio-architecture.html" class="btn btn-accent">← Architecture Map</a>
+    </div>
+  </header>
+
+  <!-- VIEWPORT -->
+  <main class="viewport">
+    <div class="sequence-area">
+
+      <!-- LIFELINES -->
+      <div class="lifelines-bar">
+        <div class="lifeline-pill">👤 User</div>
+        <div class="lifeline-pill">🖥️ Studio UI</div>
+        <div class="lifeline-pill">⚙️ Next API</div>
+        <div class="lifeline-pill">🌉 stdio Bridge</div>
+        <div class="lifeline-pill">🧠 Python Engine</div>
+        <div class="lifeline-pill">🛡️ Anti-Slop</div>
+        <div class="lifeline-pill">🗄️ PostgreSQL</div>
+      </div>
+
+      <!-- SEQUENCE FEED -->
+      <div class="sequence-feed" id="steps-container">
+        <!-- Rendered dynamically by script -->
+      </div>
+    </div>
+
+    <!-- SIDE INSPECTOR -->
+    <aside class="inspector">
+      <div>
+        <div class="inspector-title" id="inspect-title">Step Inspection</div>
+        <div class="inspector-subtitle" id="inspect-route">Click any sequence step to view payload</div>
+      </div>
+
+      <div>
+        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 8px; color: var(--text-secondary);">Hop Mechanism</div>
+        <div class="inspector-card" id="inspect-desc">Select a step on the left to inspect the HTTP handshake, NDJSON stdio protocol, or database transaction.</div>
+      </div>
+
+      <div>
+        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 8px; color: var(--text-secondary);">Real System Payload / Event Contract</div>
+        <div class="code-box" id="inspect-payload">// Awaiting selection...</div>
+      </div>
+
+      <div>
+        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 8px; color: var(--text-secondary);">Failure Recovery & Safeguards</div>
+        <div class="inspector-card" id="inspect-safeguards">-</div>
+      </div>
+    </aside>
+
+    <!-- PLAYBACK CONTROLS -->
+    <div class="controls-bar">
+      <button class="btn" id="btn-prev">◀ Prev</button>
+      <button class="btn btn-accent" id="btn-play">▶ Play Sequence</button>
+      <button class="btn" id="btn-next">Next ▶</button>
+      <span style="font-size: 11px; font-family: var(--font-mono); color: var(--text-secondary)" id="step-counter">1 / 10</span>
+    </div>
+  </main>
+
+  <script>
+    const SCENARIOS = {
+      generation: [
+        {
+          num: 1,
+          title: 'User Dispatches Generation',
+          route: 'User -> StudioControls.tsx',
+          desc: 'Founder enters Topic, selects "Founder Story" angle, selects all 14 platforms, and clicks [ Generate All Scripts ].',
+          payload: `{\n  "topic": "Why we purged all AI buzzwords from our codebase",\n  "angleStyle": "founder_story",\n  "targetAudience": "Founders and Engineers",\n  "platforms": [\n    { "platform": "reddit", "subOptions": { "subreddit": "r/SaaS" } },\n    { "platform": "x", "subOptions": { "isThread": true } },\n    { "platform": "youtube", "subOptions": { "isShort": true } }\n    // + 11 other networks\n  ]\n}`,
+          safeguards: 'Zod validates topic length (max 2000 chars) and minimum 1 selected platform before opening connection.'
+        },
+        {
+          num: 2,
+          title: 'Client Opens Server-Sent Events Stream',
+          route: 'StudioUI -> POST /api/campaigns/generate',
+          desc: 'Client initiates HTTP POST with fetch() and consumes incoming chunk stream via ReadableStream reader.',
+          payload: `Headers:\nPOST /api/campaigns/generate HTTP/1.1\nContent-Type: application/json\nAccept: text/event-stream\n\nResponse Headers:\nContent-Type: text/event-stream\nCache-Control: no-cache, no-transform\nConnection: keep-alive\nX-Accel-Buffering: no`,
+          safeguards: 'Stream uses force-dynamic with zero-buffering headers for instant chunk delivery.'
+        },
+        {
+          num: 3,
+          title: 'Campaign Entity Initialization in PostgreSQL',
+          route: 'Next.js API -> PostgreSQL (Prisma)',
+          desc: 'Prisma creates a Campaign record scoped to the authenticated tenant (userId) with status: GENERATING.',
+          payload: `await prisma.campaign.create({\n  data: {\n    userId: user.id,\n    topic,\n    angleStyle,\n    targetAudience,\n    status: CampaignStatus.GENERATING\n  }\n});`,
+          safeguards: 'Tenant isolation enforced via getAuthenticatedUser(); fails with 401 if unauthorized.'
+        },
+        {
+          num: 4,
+          title: 'Emission of Init Handshake Event',
+          route: 'API -> Studio Canvas (SSE)',
+          desc: 'API emits event: init with campaignId. Studio canvas switches all 14 platform slots from idle to shimmer skeletons.',
+          payload: `event: init\ndata: {\n  "campaignId": "f78a2e10-91bc-4882-990a-129b01ae4f32",\n  "expectedCards": 14\n}\n\n`,
+          safeguards: 'Canvas initializes card slots immediately so creator experiences zero perceived latency.'
+        },
+        {
+          num: 5,
+          title: 'Process Bridge Spawns Python Orchestrator',
+          route: 'src/lib/bridge.ts -> child_process.spawn',
+          desc: 'Node.js bridge spawns python agents/orchestrator.py, pipes UTF-8 payload into stdin, and arms a 60-second execution hard cap.',
+          payload: `const child = spawn(pythonExecutable, [orchestratorPath], {\n  stdio: ['pipe', 'pipe', 'pipe'],\n  env: { ...process.env, PYTHONUNBUFFERED: '1' }\n});\nchild.stdin.write(JSON.stringify(input) + '\\n');\nchild.stdin.end();`,
+          safeguards: 'Hard 60-second timer terminates rogue or hung subprocesses with SIGTERM followed by SIGKILL.'
+        },
+        {
+          num: 6,
+          title: 'Concurrency Allocation & Agent Execution',
+          route: 'Python Orchestrator -> Semaphore(6)',
+          desc: 'Orchestrator allocates 6 concurrent worker slots. All 14 platform generators load markdown personas and execute in parallel.',
+          payload: `sem = asyncio.Semaphore(6)\nasync def worker(plat_req):\n    async with sem:\n        agent = PLATFORM_REGISTRY[plat_req.platform]()\n        return await agent.generate(topic, angle, sub_options)\n\nresults = await asyncio.gather(*[worker(p) for p in platforms])`,
+          safeguards: 'Deterministic mock fallbacks prevent failure if OpenAI quota is depleted or API keys are missing.'
+        },
+        {
+          num: 7,
+          title: 'The 3-Stage Anti-Slop Cleanser Execution',
+          route: 'Platform Agent -> deslop.py -> policy.py -> critic.py',
+          desc: 'Generated drafts pass through Stage 1 (purges 25+ corporate buzzwords), Stage 2 (channel policies), and Stage 3 (45-pt cynical rubric).',
+          payload: `1. scrub_text(raw_text) -> Purges 'delve into', 'game-changer', em-dashes\n2. enforce_policy(platform, text) -> Splits tweets <= 280 chars, strips Reddit body URLs\n3. evaluate_content(text) -> Checks cynical founder voice with 3-pass redraft loop`,
+          safeguards: 'Pure deterministic regex cleansing ensures zero latency overhead and guaranteed cliché elimination.'
+        },
+        {
+          num: 8,
+          title: 'NDJSON Stream Emission over stdio',
+          route: 'Python stdout -> Bridge Line Buffer',
+          desc: 'As each platform finishes its 3-stage validation, the orchestrator writes a single NDJSON line to stdout.',
+          payload: `{"type": "card", "platform": "x", "formatType": "thread", "content": "1/4 We purged all AI buzzwords...", "auditStatus": "PASSED", "charCount": 240}\n`,
+          safeguards: 'Line-buffering ensures partial chunk splits across buffer boundaries are seamlessly stitched together.'
+        },
+        {
+          num: 9,
+          title: 'Database Persistence & SSE card_ready Push',
+          route: 'Bridge onCard -> PostgreSQL & SSE',
+          desc: 'API upserts CampaignCard into PostgreSQL and forwards event: card_ready down the SSE connection to the browser.',
+          payload: `event: card_ready\ndata: {\n  "cardId": "c01-uuid",\n  "platform": "x",\n  "formatType": "thread",\n  "content": "1/4 We purged all AI buzzwords...",\n  "auditStatus": "PASSED",\n  "charCount": 240\n}\n\n`,
+          safeguards: 'Relational uniqueness enforced by @@unique([campaignId, platform]); progressive card display in UI.'
+        },
+        {
+          num: 10,
+          title: 'Orchestrator Completion & Stream Finalization',
+          route: 'Bridge close (0) -> Complete Event',
+          desc: 'All 14 cards delivered. Python exits with code 0. API updates Campaign.status = COMPLETED and closes stream.',
+          payload: `event: complete\ndata: {\n  "status": "COMPLETED",\n  "cardsDelivered": 14\n}\n\n`,
+          safeguards: 'If any cards failed, status automatically resolves to PARTIALLY_FAILED; completed cards remain safely preserved.'
+        }
+      ],
+      refine: [
+        {
+          num: 1,
+          title: 'User Clicks [ 🛡️ De-Slop ] Quick Action',
+          route: 'CampaignCard.tsx -> Action Trigger',
+          desc: 'Creator clicks the De-Slop button on an existing card. Card enters refining state, displaying a subtle pulse overlay.',
+          payload: `handleDeSlop() invoked on platform: "reddit"\nCard state updated: isRefining = true\nFeedback banner: "Scrubbing slop..."`,
+          safeguards: 'Card controls are temporarily disabled to prevent double-click race conditions.'
+        },
+        {
+          num: 2,
+          title: 'Refinement Request Dispatched to Backend',
+          route: 'Client -> POST /api/cards/[id]/refine',
+          desc: 'Client dispatches single-card refinement payload with target action and current edited text.',
+          payload: `POST /api/cards/c01-uuid/refine HTTP/1.1\nContent-Type: application/json\n\n{\n  "action": "deslop",\n  "platform": "reddit",\n  "currentContent": "Delve into this game-changer for SaaS teams."\n}`,
+          safeguards: 'Scoped to authenticated session; verifies that the parent campaign belongs to the current user.'
+        },
+        {
+          num: 3,
+          title: 'stdio Bridge Spawns agents/refine.py',
+          route: 'Next.js Route -> Python refine.py',
+          desc: 'Route handler spawns agents/refine.py over stdio with an execution timeout cap of 15 seconds.',
+          payload: `runRefineScript({\n  action: "deslop",\n  platform: "reddit",\n  currentContent: "Delve into this game-changer for SaaS teams."\n});`,
+          safeguards: '15-second SIGTERM hard-cap prevents long-running hangs; suppress external API keys for deterministic deslop.'
+        },
+        {
+          num: 4,
+          title: 'Slop Scrubbing & Policy Enforcement',
+          route: 'refine.py -> scrub_text() & enforce_policy()',
+          desc: 'Python executes Stage 1 SlopMonster and Stage 2 Policy rules, substituting banned clichés.',
+          payload: `Output:\n{\n  "contentEdited": "Examine this major leap for SaaS teams.",\n  "auditStatus": "PASSED",\n  "auditLogs": "[Deslop] Substituted: delve into -> examine\\n[Deslop] Substituted: game-changer -> major leap"\n}`,
+          safeguards: 'Zero LLM cost; 100% deterministic regex replacement preserving original founder meaning.'
+        },
+        {
+          num: 5,
+          title: 'PostgreSQL Sync & Client Response',
+          route: 'Prisma -> Client Response',
+          desc: 'Prisma updates CampaignCard with new contentEdited, recalculated charCount, and returns HTTP 200.',
+          payload: `HTTP/1.1 200 OK\n{\n  "success": true,\n  "contentEdited": "Examine this major leap for SaaS teams.",\n  "auditStatus": "PASSED",\n  "auditLogs": "..."\n}`,
+          safeguards: 'Client updates textarea content and character count, resetting isRefining to false.'
+        }
+      ],
+      history: [
+        {
+          num: 1,
+          title: 'User Navigates to /history',
+          route: 'Browser -> src/app/history/page.tsx',
+          desc: 'User opens campaign library. Page displays Apple Dark header and multi-column shimmer loading skeletons.',
+          payload: `GET /history HTTP/1.1`,
+          safeguards: 'Apple shimmer skeletons eliminate blank screens and content shifting.'
+        },
+        {
+          num: 2,
+          title: 'Fetch Past Campaigns from Database',
+          route: 'Client -> GET /api/campaigns?all=true',
+          desc: 'Fetches all past campaigns owned by current tenant, sorted by createdAt desc, including associated platform cards.',
+          payload: `prisma.campaign.findMany({\n  where: { userId: user.id },\n  orderBy: { createdAt: 'desc' },\n  include: { cards: true }\n});`,
+          safeguards: 'Strict tenant scoping: where: { userId: user.id }; returns total count and cards.'
+        },
+        {
+          num: 3,
+          title: 'Slide-Over Inspection Drawer Trigger',
+          route: 'User clicks campaign card -> Slide-Over Drawer',
+          desc: '480px slide-over inspection drawer smoothly animates from right edge with 40% backdrop blur over #121212.',
+          payload: `Drawer slides open (320ms cubic-bezier(0.16, 1, 0.3, 1))\nDisplays Topic, Created Date, Angle Badge, Target Audience\nScrollable feed of all 14 generated platform scripts`,
+          safeguards: 'Escape key listener dismisses drawer; body scroll lock prevents background document shifting.'
+        },
+        {
+          num: 4,
+          title: '1-Click Direct Copy Inside Drawer',
+          route: 'User clicks [ Copy Script ] on any card',
+          desc: 'User copies script directly without leaving /history. Button transitions to #30D158 green checkmark for 2,000ms.',
+          payload: `navigator.clipboard.writeText(card.contentEdited);\nState: isCopied = true -> resets after 2000ms\nZero third-party toast packages invoked.`,
+          safeguards: '100% compliant with DESIGN.md strict ban on toast libraries.'
+        },
+        {
+          num: 5,
+          title: 'Re-Hydrate Campaign into Studio Workspace',
+          route: 'User clicks [ Open in Studio Workspace ]',
+          desc: 'Navigates to /?campaignId=uuid. Studio detects query param, fetches campaign, and populates inputs and canvas.',
+          payload: `Router navigates to /?campaignId=f78a2e10-91bc-4882-990a-129b01ae4f32\nStudio fetches GET /api/campaigns/[id]\nHydrates: topic, angleStyle, targetAudience, and all 14 card states\nStudio ready for live editing and export!`,
+          safeguards: 'useSearchParams wrapped in React Suspense boundary to preserve Next.js 14 static build optimization.'
+        }
+      ]
+    };
+
+    let currentScenario = 'generation';
+    let currentStepIndex = 0;
+    let isPlaying = false;
+    let playTimer = null;
+
+    const stepsContainer = document.getElementById('steps-container');
+    const inspectTitle = document.getElementById('inspect-title');
+    const inspectRoute = document.getElementById('inspect-route');
+    const inspectDesc = document.getElementById('inspect-desc');
+    const inspectPayload = document.getElementById('inspect-payload');
+    const inspectSafeguards = document.getElementById('inspect-safeguards');
+    const stepCounter = document.getElementById('step-counter');
+    const scenarioSelector = document.getElementById('scenario-selector');
+    const btnPrev = document.getElementById('btn-prev');
+    const btnNext = document.getElementById('btn-next');
+    const btnPlay = document.getElementById('btn-play');
+    const btnTheme = document.getElementById('btn-theme');
+
+    function renderSteps() {
+      const steps = SCENARIOS[currentScenario];
+      stepsContainer.innerHTML = '';
+
+      steps.forEach((s, idx) => {
+        const div = document.createElement('div');
+        div.className = `seq-step ${idx === currentStepIndex ? 'active' : ''}`;
+        div.innerHTML = `
+          <div class="step-num">${s.num}</div>
+          <div class="step-body">
+            <div class="step-header">
+              <span class="step-title">${s.title}</span>
+              <span class="step-route">${s.route}</span>
+            </div>
+            <div class="step-desc">${s.desc}</div>
+          </div>
+        `;
+        div.addEventListener('click', () => {
+          selectStep(idx);
+          stopPlay();
+        });
+        stepsContainer.appendChild(div);
+      });
+
+      updateInspector();
+    }
+
+    function selectStep(idx) {
+      currentStepIndex = idx;
+      const steps = SCENARIOS[currentScenario];
+      if (currentStepIndex >= steps.length) currentStepIndex = steps.length - 1;
+      if (currentStepIndex < 0) currentStepIndex = 0;
+
+      document.querySelectorAll('.seq-step').forEach((el, i) => {
+        if (i === currentStepIndex) el.classList.add('active');
+        else el.classList.remove('active');
+      });
+
+      updateInspector();
+    }
+
+    function updateInspector() {
+      const steps = SCENARIOS[currentScenario];
+      const step = steps[currentStepIndex];
+      if (!step) return;
+
+      inspectTitle.textContent = `Step ${step.num}: ${step.title}`;
+      inspectRoute.textContent = step.route;
+      inspectDesc.textContent = step.desc;
+      inspectPayload.textContent = step.payload;
+      inspectSafeguards.textContent = step.safeguards;
+      stepCounter.textContent = `${currentStepIndex + 1} / ${steps.length}`;
+    }
+
+    function stopPlay() {
+      isPlaying = false;
+      btnPlay.textContent = '▶ Play Sequence';
+      if (playTimer) clearInterval(playTimer);
+    }
+
+    function startPlay() {
+      isPlaying = true;
+      btnPlay.textContent = '⏸ Pause';
+      playTimer = setInterval(() => {
+        const steps = SCENARIOS[currentScenario];
+        if (currentStepIndex < steps.length - 1) {
+          selectStep(currentStepIndex + 1);
+        } else {
+          selectStep(0);
+        }
+      }, 2500);
+    }
+
+    btnPlay.addEventListener('click', () => {
+      if (isPlaying) stopPlay();
+      else startPlay();
+    });
+
+    btnPrev.addEventListener('click', () => {
+      stopPlay();
+      selectStep(currentStepIndex - 1);
+    });
+
+    btnNext.addEventListener('click', () => {
+      stopPlay();
+      selectStep(currentStepIndex + 1);
+    });
+
+    scenarioSelector.addEventListener('change', (e) => {
+      stopPlay();
+      currentScenario = e.target.value;
+      currentStepIndex = 0;
+      renderSteps();
+    });
+
+    btnTheme.addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+    });
+
+    // Initial render
+    renderSteps();
+  </script>
+</body>
+</html>

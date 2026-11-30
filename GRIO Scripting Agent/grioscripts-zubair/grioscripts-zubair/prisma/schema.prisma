@@ -1,0 +1,108 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// User & Authentication Models (NextAuth)
+// ==========================================
+
+model User {
+  id            String         @id @default(uuid())
+  email         String?        @unique
+  name          String?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+  campaigns     Campaign[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([email])
+}
+
+model Account {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type              String
+  provider          String   // "google", "github"
+  providerAccountId String
+  refresh_token     String?  @db.Text
+  access_token      String?  @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?  @db.Text
+  session_state     String?
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expires      DateTime
+
+  @@index([userId])
+}
+
+// ==========================================
+// GRIO Campaign & Script Workspace Models
+// ==========================================
+
+enum CampaignStatus {
+  GENERATING
+  COMPLETED
+  PARTIALLY_FAILED
+  FAILED
+}
+
+enum AuditStatus {
+  PASSED
+  WARN
+  REMEDIATED
+}
+
+model Campaign {
+  id             String          @id @default(uuid())
+  userId         String
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  personaId      String?         // Reserved for future RIO ProductPersona linking
+  topic          String          @db.Text
+  targetAudience String?         @db.VarChar(255)
+  angleStyle     String          @db.VarChar(50) // "founder_story", "educational", etc.
+  status         CampaignStatus  @default(GENERATING)
+  cards          CampaignCard[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model CampaignCard {
+  id             String         @id @default(uuid())
+  campaignId     String
+  campaign       Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  platform       String         @db.VarChar(50) // "reddit", "x", "youtube", "linkedin", etc.
+  formatType     String         @db.VarChar(50) // "video_script", "thread", "narrative"
+  subOptions     Json?          // e.g. { "isThread": true, "subreddit": "r/SaaS" }
+  contentRaw     String         @db.Text        // Immutable original AI output
+  contentEdited  String         @db.Text        // Mutable user-editable text
+  auditStatus    AuditStatus    @default(PASSED)
+  auditLogs      String?        @db.Text        // Trace of scrubbed words or rule fixes
+  charCount      Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([campaignId, platform])
+  @@index([campaignId])
+}
